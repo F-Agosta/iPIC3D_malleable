@@ -32,7 +32,9 @@ int main(int argc, char **argv) {
  MPIdata::init(&argc, &argv);
  {
   iPic3D::c_Solver KCode;
-  
+  KCode.Init(argc, argv);
+
+  timeTasks.resetCycle();
   KCode.CalculateMoments();
   for (int i = KCode.FirstCycle(); i < KCode.LastCycle(); i++) {
 

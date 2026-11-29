@@ -308,6 +308,15 @@ if( !isTestParticle ){
     particleType = ParticleType::SoA;
     col->read_particles_restart(vct, species_number,u, v, w, q, x, y, z, t);
     convertParticlesToAoS();
+    // keep newly generated particle IDs above the restored ones so they
+    // cannot collide with particles loaded from the restart file
+    double maxID = 0.0;
+    for (size_t p = 0; p < t.size(); p++)
+      if (t[p] > maxID) maxID = t[p];
+    double globalMaxID = maxID;
+    MPI_Allreduce(&maxID, &globalMaxID, 1, MPI_DOUBLE, MPI_MAX,
+                  MPIdata::get_PicGlobalComm());
+    pclIDgenerator.reserve_particles_in_range(globalMaxID + 1.0, DINTMAX);
   #endif
   }
 

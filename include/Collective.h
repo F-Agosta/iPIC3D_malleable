@@ -69,9 +69,11 @@ class Collective
     /*! read input file */
     void ReadInput(string inputfile);
 
-    /*! Read electromagnetic fields from the restart file (delegates to RestartManager). */
-    void read_field_restart(const VCtopology3D* vct, const Grid* grid,
+    /*! Read electromagnetic fields from the restart file (delegates to RestartManager).
+     *  Returns true if B was restored on cell centers (Bxc/Byc/Bzc). */
+    bool read_field_restart(const VCtopology3D* vct, const Grid* grid,
                             arr3_double Bxn, arr3_double Byn, arr3_double Bzn,
+                            arr3_double Bxc, arr3_double Byc, arr3_double Bzc,
                             arr3_double Ex,  arr3_double Ey,  arr3_double Ez,
                             array4_double* rhons_, int ns) const;
 

@@ -34,7 +34,7 @@ public:
         int currLEN[3]; // number of subdomains in each direction after restart
         int last_cycle;
         double L[3]; // physical box lengths, used for particle domain checks
-    }
+    };
 
     /*! A 3D slab: offset and extent (in cells) along each direction */
     struct Slab {
@@ -57,7 +57,7 @@ public:
     struct RestartSlab {
         FileSlab   file;
         MemorySlab mem;
-    }
+    };
 
 private:
 
@@ -93,11 +93,16 @@ public:
     int read_last_cycle() const;
 
     /*! Read electromagnetic fields (B, E) and charge densities (rho) from
-     *  the restart file.  Interface matches the old Collective method. */
-    void read_field_restart(
+     *  the restart file.  If the restart files store B on cell centers
+     *  (/fields/Bxc...), the centers are read into Bxc/Byc/Bzc and true is
+     *  returned (the caller should then rebuild the nodes with interpC2N);
+     *  otherwise B is read on nodes into Bxn/Byn/Bzn and false is returned.
+     *  Interface otherwise matches the old Collective method. */
+    bool read_field_restart(
         const VCtopology3D* vct,
         const Grid* grid,
         arr3_double Bxn, arr3_double Byn, arr3_double Bzn,
+        arr3_double Bxc, arr3_double Byc, arr3_double Bzc,
         arr3_double Ex,  arr3_double Ey,  arr3_double Ez,
         array4_double* rhons_, int ns) const;
 
