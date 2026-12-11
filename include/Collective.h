@@ -33,6 +33,8 @@
 #endif
 #include <string>
 #include <memory>
+#include <utility>
+#include <vector>
 #include "VCtopology3D.h"
 #include "Grid3DCU.h"
 #include "aligned_vector.h"
@@ -65,7 +67,7 @@ class Collective
     static const char* get_name_of_enum(int in);
   public:
     /*! constructor: initialize physical parameters with values */
-    Collective(int argc, char **argv);
+    Collective(int argc, char **argv, bool restart_from_files = false);
     /*! read input file */
     void ReadInput(string inputfile);
 
@@ -183,6 +185,9 @@ class Collective
     //bool getTrackParticleID(int nspecies)const{ return (TrackParticleID[nspecies]); }
     int getRestart_status()const{ return (restart_status); }
     string getSaveDirName()const{ return (SaveDirName); }
+    void setSaveDirName(const string& d){ SaveDirName = d; }
+    // DMR scripted resize schedule: (cycle, target process count) pairs
+    const vector<pair<int,int> >& getDMRSchedule()const{ return (DMRSchedule); }
     string getRestartDirName()const{ return (RestartDirName); }
     string getRestartSaveDirName()const{ return (RestartSaveDirName); }
     string getinputfile()const{ return (inputfile); }
@@ -274,6 +279,10 @@ class Collective
     int XLEN;
     int YLEN;
     int ZLEN;
+    /*! derive XLEN/YLEN/ZLEN at runtime from the world size (1D along x) */
+    bool AutoTopology;
+    /*! DMR scripted resize schedule: (cycle, target process count) pairs */
+    vector<pair<int,int> > DMRSchedule;
     /*! periodicity in each direction */
     bool PERIODICX;
     bool PERIODICY;

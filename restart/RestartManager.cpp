@@ -319,6 +319,17 @@ bool RestartManager::read_field_restart(
         H5Sclose(memspace);
         H5Fclose(file_id);
     }
+
+    // TEMPORARY restart diagnostics (DMR debugging): sample of the fields
+    // just read into this process's memory
+    {
+        double sum = 0.0; int n = 0;
+        for (int j = 1; j < 3; j++)
+            for (int k = 1; k < 3; k++) { sum += Ex[1][j][k]; n++; }
+        cerr << "FIELD-DIAG rank " << vct->getCartesian_rank()
+             << " Ex[1][1..][1..] sum=" << sum << " (n=" << n << ")"
+             << " Ex[1][1][1]=" << Ex[1][1][1] << endl;
+    }
     return haveBcen;
 #endif
 }
@@ -439,6 +450,12 @@ void RestartManager::read_particles_restart(
         ms.slab.count[0] = x.size() - ms.slab.offset[0];
         ms.slab.count[1] = 1;
         ms.slab.count[2] = 1;
+
+        // TEMPORARY restart diagnostics (DMR debugging)
+        cerr << "PART-DIAG rank " << vct->getCartesian_rank()
+             << " species " << species_number << " file " << name_file
+             << " dims " << (int)dims[0]
+             << " accepted " << ms.slab.count[0] << endl;
 
         H5Sclose(fspace);
         H5Sclose(memspace);

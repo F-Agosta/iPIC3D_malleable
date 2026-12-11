@@ -43,6 +43,10 @@
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#ifdef USE_DMR
+#include "dmr.h"
+#include <sys/stat.h>
+#endif
 
 #include "Moments.h" // for debugging
 
@@ -83,7 +87,7 @@ c_Solver::~c_Solver()
   delete my_clock;
 }
 
-int c_Solver::Init(int argc, char **argv) {
+int c_Solver::Init(int argc, char **argv, bool restart_from_files) {
   #if defined(__MIC__)
   assert_eq(DVECWIDTH,8);
   #endif
@@ -100,7 +104,7 @@ int c_Solver::Init(int argc, char **argv) {
   nprocs = MPIdata::get_nprocs();
   myrank = MPIdata::get_rank();
 
-  col = new Collective(argc, argv); // Every proc loads the parameters of simulation from class Collective
+  col = new Collective(argc, argv, restart_from_files); // Every proc loads the parameters of simulation from class Collective
   restart_cycle = col->getRestartOutputCycle();
   SaveDirName = col->getSaveDirName();
   RestartDirName = col->getRestartDirName();
@@ -207,10 +211,22 @@ int c_Solver::Init(int argc, char **argv) {
 	   }
   }
 
+  // When restarting with RestartDirName == RestartSaveDirName (DMR runs),
+  // rank 0 rewrites settings.hdf during the output initialization below.
+  // Every rank must have finished reading the restart data first: ranks
+  // spawned on remote nodes start later and could otherwise read the
+  // already-overwritten settings.hdf and pick up the wrong old topology.
+  if (restart_status != 0)
+    MPI_Barrier(MPIdata::get_PicGlobalComm());
+
   if ( Parameters::get_doWriteOutput()){
 		#ifndef NO_HDF5
 	  	if(col->getWriteMethod() == "shdf5" || col->getCallFinalize() || restart_cycle>0 ||
-			  (col->getWriteMethod()=="pvtk" && !col->particle_output_is_off()) )
+			  (col->getWriteMethod()=="pvtk" && !col->particle_output_is_off())
+#ifdef USE_DMR
+			  || !col->getDMRSchedule().empty()
+#endif
+			  )
 		{
 			  outputWrapperFPP = new OutputWrapperFPP;
 			  fetch_outputWrapperFPP().init_output_files(col,vct,grid,EMf,part,ns,testpart,nstestpart);
@@ -237,7 +253,22 @@ int c_Solver::Init(int argc, char **argv) {
   BulkEnergy = new double[ns];
   momentum = new double[ns];
   cq = SaveDirName + "/ConservedQuantities.txt";
-  if (myrank == 0) {
+#ifdef USE_DMR
+  // Per-generation output directory: generations with different process
+  // counts must not share SaveDirName/proc*.hdf files. ConservedQuantities.txt
+  // stays in the shared SaveDirName (appended by every generation, cycle
+  // column continuous across reconfigurations).
+  {
+    char gen_dir_name[32];
+    snprintf(gen_dir_name, sizeof(gen_dir_name), "gen%03d", dmr_get_reconfig_count());
+    const string genDir = SaveDirName + "/" + gen_dir_name;
+    if (myrank == 0) mkdir(genDir.c_str(), 0755); // ignore EEXIST from a previous run
+    MPI_Barrier(MPIdata::get_PicGlobalComm());
+    col->setSaveDirName(genDir);
+  }
+#endif
+  if (myrank == 0 && restart_status == 0) {
+    // truncate only on a fresh start: restarted generations append
     ofstream my_file(cq.c_str());
     my_file.close();
   }
@@ -599,13 +630,21 @@ void c_Solver::WriteOutput(int cycle) {
   	  }
 }
 
+// write a full restart checkpoint at an arbitrary cycle; called at DMR
+// resize points (WriteRestart is the periodic cadence variant)
+void c_Solver::write_checkpoint(int cycle)
+{
+#ifndef NO_HDF5
+  convertParticlesToSynched();
+  fetch_outputWrapperFPP().append_restart(cycle);
+#endif
+}
+
 void c_Solver::WriteRestart(int cycle)
 {
 #ifndef NO_HDF5
-  if (restart_cycle>0 && cycle%restart_cycle==0){
-	  convertParticlesToSynched();
-	  fetch_outputWrapperFPP().append_restart(cycle);
-  }
+  if (restart_cycle>0 && cycle%restart_cycle==0)
+    write_checkpoint(cycle);
 #endif
 }
 
@@ -769,11 +808,31 @@ void c_Solver::Finalize() {
   {
     #ifndef NO_HDF5
     convertParticlesToSynched();
-    fetch_outputWrapperFPP().append_restart((col->getNcycles() + first_cycle) - 1);
+    fetch_outputWrapperFPP().append_restart(LastCycle() - 1);
     #endif
   }
 
   // stop profiling
+  stop_timing();
+}
+
+// TEMPORARY restart diagnostics (DMR debugging): sample of the moments
+void c_Solver::dump_moments_diag(const char* tag)
+{
+  double rsum = 0.0, jsum = 0.0;
+  for (int i = 1; i < 3; i++)
+    for (int j = 1; j < 3; j++)
+      for (int k = 1; k < 3; k++) {
+        rsum += EMf->getRHOns(i, j, k, 0);
+        jsum += EMf->getJxs(i, j, k, 0);
+      }
+  fprintf(stderr, "MOMENTS-DIAG %s rank %d rho0sum=%g Jx0sum=%g\n",
+          tag, myrank, rsum, jsum);
+}
+
+// stop the timing counters only: used on the DMR teardown path, where a
+// generation must not run the full Finalize (no finalize checkpoint)
+void c_Solver::stop_timing() {
   my_clock->stopTiming();
 }
 
@@ -819,5 +878,15 @@ void c_Solver::convertParticlesToSynched()
 
 
 int c_Solver::LastCycle() {
+#ifdef USE_DMR
+    // in DMR runs ncycles is the global end cycle: every generation runs
+    // [first_cycle, ncycles) with first_cycle taken from the checkpoint
+    return (col->getNcycles());
+#else
     return (col->getNcycles() + first_cycle);
+#endif
+}
+
+const std::vector<std::pair<int,int> >& c_Solver::getDMRSchedule() {
+    return (col->getDMRSchedule());
 }

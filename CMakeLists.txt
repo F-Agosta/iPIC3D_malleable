@@ -40,6 +40,7 @@ option(BUILD_SHARED_LIBS "Use shared libraries if ON, static if OFF" ON)
 option(USE_CATALYST "Use Catalyst adaptor" OFF)
 option(USE_BATSRUS "Use BATSRUS flag" OFF)
 option(USE_HDF5 "Use HDF5 library" OFF)
+option(USE_DMR "Integrate DMRlib for dynamic process reconfiguration at runtime" OFF)
 
 include(GNUInstallDirs)
 
@@ -149,6 +150,23 @@ target_link_libraries(
   PUBLIC MPI::MPI_CXX
   PRIVATE ${HDF5_C_HL_TARGET}
   )
+
+# DMRlib integration: the app is restructured as a DMR generation dispatch
+# (see restart-repartition-test/DMR_LOOP_DESIGN.md). DMR_PATH must point to
+# a DMRlib installation containing include/ and lib/.
+if(USE_DMR)
+  if(NOT DEFINED DMR_PATH OR DMR_PATH STREQUAL "")
+    if(DEFINED ENV{DMR_PATH})
+      set(DMR_PATH "$ENV{DMR_PATH}")
+    else()
+      message(FATAL_ERROR "USE_DMR requires DMR_PATH (cmake variable or environment variable) pointing to the DMRlib installation")
+    endif()
+  endif()
+  target_include_directories(iPIC3Dlib PUBLIC ${DMR_PATH}/include)
+  target_link_libraries(iPIC3Dlib PUBLIC ${DMR_PATH}/lib/libdmr.so)
+  target_compile_definitions(iPIC3Dlib PUBLIC USE_DMR)
+  message(STATUS "USE_DMR: using DMRlib from ${DMR_PATH}")
+endif()
 
 if (USE_CATALYST)
   target_link_libraries(

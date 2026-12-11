@@ -34,6 +34,8 @@ class Timing;
 #include "ipicfwd.h"
 #include "assert.h"
 #include <string>
+#include <utility>
+#include <vector>
 using std::string;
 #ifndef NO_HDF5
 class OutputWrapperFPP;
@@ -59,7 +61,7 @@ namespace iPic3D {
       Qremoved(0),
       my_clock(0)
     {}
-    int Init(int argc, char **argv);
+    int Init(int argc, char **argv, bool restart_from_files = false);
     void CalculateMoments();
     void CalculateField(int cycle);
     bool ParticlesMover();
@@ -69,6 +71,8 @@ namespace iPic3D {
     // output methods
     //
     void WriteRestart(int cycle);
+    // write a full restart checkpoint at an arbitrary cycle (resize point)
+    void write_checkpoint(int cycle);
     void WriteConserved(int cycle);
     void WriteVelocityDistribution(int cycle);
     void WriteVirtualSatelliteTraces();
@@ -77,10 +81,17 @@ namespace iPic3D {
     void WriteTestParticles(int cycle);
     void WriteOutput(int cycle);
     void Finalize();
+    // TEMPORARY restart diagnostics (DMR debugging)
+    void dump_moments_diag(const char* tag);
+    // stop the timing counters only (used when a generation is torn down
+    // for a DMR reconfiguration and must not run the full Finalize)
+    void stop_timing();
 
     int FirstCycle() { return (first_cycle); }
     int get_myrank() { return (myrank); }
     int LastCycle();
+    // DMR scripted resize schedule from the input file (see Collective)
+    const std::vector<std::pair<int,int> >& getDMRSchedule();
 
   private:
     void pad_particle_capacities();

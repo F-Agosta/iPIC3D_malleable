@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <vector>
+#include <algorithm>
 #include <iomanip>
 #include "input_array.h"
 #include "ipichdf5.h"
@@ -193,6 +194,25 @@ void Collective::ReadInput(string inputfile) {
     DiagnosticsOutputCycle = config.read < int >("DiagnosticsOutputCycle", FieldOutputCycle);
     ParaviewScriptPath     =   config.read <string>("ParaviewScriptPath", "");
     CallFinalize = config.read < bool >("CallFinalize", true);
+
+    // DMR scripted resize schedule: whitespace/comma separated "cycle@target"
+    // pairs, e.g.  DMRSchedule = 20@4 40@8 60@4  to grow 2->4->8 and shrink
+    // back to 4 processes. Empty (default) = never suggest a reconfiguration.
+    DMRSchedule.clear();
+    {
+      stringstream schedule_ss(config.read <string>("DMRSchedule", ""));
+      string token;
+      while (schedule_ss >> token) {
+        int cycle = -1, target = -1;
+        if (sscanf(token.c_str(), "%d@%d", &cycle, &target) == 2 &&
+            cycle >= 0 && target > 0) {
+          DMRSchedule.push_back(make_pair(cycle, target));
+        } else if (0 == MPIdata::get_rank()) {
+          cerr << "Warning: ignoring invalid DMRSchedule entry '" << token << "'" << endl;
+        }
+      }
+      sort(DMRSchedule.begin(), DMRSchedule.end());
+    }
   }
 
   //read everything from input file, if restart is true, overwrite the setting - bug fixing
@@ -220,6 +240,30 @@ void Collective::ReadInput(string inputfile) {
   XLEN = config.read < int >("XLEN",1);
   YLEN = config.read < int >("YLEN",1);
   ZLEN = config.read < int >("ZLEN",1);
+  // Optionally derive the process topology at runtime from the world size
+  // instead of the input file, so a single input file works for any number
+  // of processes (required to change the process count at runtime, e.g.
+  // with DMR). 1D decomposition along x; YLEN and ZLEN stay 1.
+  AutoTopology = config.read < bool >("AutoTopology",false);
+  if (AutoTopology) {
+    const int nprocs = MPIdata::get_nprocs();
+    if (nprocs < 1 || nxc % nprocs) {
+      if (0 == MPIdata::get_rank()) {
+        cerr << "Error: AutoTopology cannot use " << nprocs
+             << " processes: nxc = " << nxc
+             << " is not divisible by the process count" << endl;
+      }
+      MPIdata::exit(1);
+    }
+    XLEN = nprocs;
+    YLEN = 1;
+    ZLEN = 1;
+    if (0 == MPIdata::get_rank()) {
+      cout << "AutoTopology: derived topology " << XLEN
+           << "x" << YLEN << "x" << ZLEN << " from " << nprocs
+           << " processes" << endl;
+    }
+  }
   PERIODICX = config.read < bool >("PERIODICX",true);
   PERIODICY = config.read < bool >("PERIODICY",true);
   PERIODICZ = config.read < bool >("PERIODICZ",true);
@@ -548,7 +592,7 @@ void Collective::read_particles_restart(
 
 
 /*! constructor */
-Collective::Collective(int argc, char **argv) {
+Collective::Collective(int argc, char **argv, bool restart_from_files) {
   if (argc < 2) {
     inputfile = "inputfile";
     RESTART1 = false;
@@ -571,6 +615,14 @@ Collective::Collective(int argc, char **argv) {
       return;
     }
   }
+#ifdef USE_DMR
+  // In DMR builds the "restart" argv token is ignored: every generation is
+  // relaunched with the original argv, and the DMRAction returned by
+  // dmr_init is the authoritative source for the restart status.
+  RESTART1 = restart_from_files;
+#else
+  if (restart_from_files) RESTART1 = true;
+#endif
   ReadInput(inputfile);
   init_derived_parameters();
 }
@@ -734,6 +786,12 @@ int Collective::read_from_settings() {
              << "," << YLEN << "," << ZLEN << ")" << endl;
         return -1;
     }
+
+    // TEMPORARY restart diagnostics (DMR debugging)
+    cerr << "RESTART-DIAG rank " << MPIdata::get_rank()
+         << ": pastLEN=" << pastXLEN << "x" << pastYLEN << "x" << pastZLEN
+         << " currLEN=" << XLEN << "x" << YLEN << "x" << ZLEN
+         << " nc_prev=" << nc_prev[0] << " last_cycle=" << last_cycle << endl;
 
     RestartManager::RestartState state;
     state.nc[0]      = nc_prev[0];
