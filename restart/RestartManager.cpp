@@ -185,16 +185,23 @@ int RestartManager::read_last_cycle() const
 /*! Read electromagnetic fields and charge densities from the restart files.
  *  For each old subdomain intersecting this process's new subdomain, read
  *  the file slab and scatter it into the corresponding memory slab.
- *  Corresponds to the old Collective::read_field_restart(). */
-void RestartManager::read_field_restart(
+ *  Corresponds to the old Collective::read_field_restart().
+ *  B is restored from the cell-center datasets (/fields/Bxc...) when present
+ *  (they hold the accumulated state used by calculateB; the node field is
+ *  then rebuilt with interpC2N by the caller); otherwise B is read from the
+ *  node datasets, as the old format did.  Returns true if B was read on
+ *  centers. */
+bool RestartManager::read_field_restart(
     const VCtopology3D* vct,
     const Grid* grid,
     arr3_double Bxn, arr3_double Byn, arr3_double Bzn,
+    arr3_double Bxc, arr3_double Byc, arr3_double Bzc,
     arr3_double Ex,  arr3_double Ey,  arr3_double Ez,
     array4_double* rhons_, int ns) const
 {
 #ifdef NO_HDF5
     eprintf("Require HDF5 to read from restart file.");
+    return false;
 #else
     if (vct->getCartesian_rank() == 0) {
         printf("LOADING EM FIELD FROM RESTART FILE in %s\n", RestartDirName.c_str());
@@ -203,6 +210,21 @@ void RestartManager::read_field_restart(
     const int last_cycle = state.last_cycle;
     const vector<RestartSlab> slabs = compute_slabs(vct);
 
+    // decide once whether the restart files store B on cell centers
+    bool haveBcen = false;
+    if (!slabs.empty()) {
+        const string name_file = file_name(slabs[0].file.file_coord);
+        hid_t file_id = H5Fopen(name_file.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
+        if (file_id >= 0) {
+            stringstream ss;
+            ss << "/fields/Bxc/cycle_" << last_cycle;
+            hid_t d_id = H5Dopen2(file_id, ss.str().c_str(), H5P_DEFAULT);
+            haveBcen = (d_id >= 0);
+            if (d_id >= 0) H5Dclose(d_id);
+            H5Fclose(file_id);
+        }
+    }
+
     for (const auto& rs : slabs) {
         const string name_file = file_name(rs.file.file_coord);
         hid_t file_id = H5Fopen(name_file.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
@@ -210,18 +232,23 @@ void RestartManager::read_field_restart(
             eprintf("Failed to open file: %s\n", name_file.c_str());
         }
 
-        // field datasets store nodes, so a slab of `count` cells spans
-        // `count + 1` nodes; the left edges coincide
-        hsize_t offset[3], count[3];
+        // node datasets: a slab of `count` cells spans `count + 1` nodes and
+        // the left edges coincide; center datasets span exactly `count`
+        // centers.  Local index 1 is the first interior node/center
+        // (node_xcoord[i] = xStart + (i-1)*dx and the writer stores
+        // d_array[i+1]), so the memory slab offset needs the +1 shift.
+        hsize_t offset[3], count[3], ccount[3];
         for (int d = 0; d < 3; d++) {
             offset[d] = (hsize_t)rs.file.slab.offset[d];
-            count[d]  = (hsize_t)rs.file.slab.count[d] + 1;
+            count[d]  = (hsize_t)rs.file.slab.count[d] + 1;  // nodes
+            ccount[d] = (hsize_t)rs.file.slab.count[d];      // centers
         }
 
         vector<double> buf(count[0] * count[1] * count[2]);
         hid_t memspace = H5Screate_simple(3, count, NULL);
+        hid_t cmemspace = H5Screate_simple(3, ccount, NULL);
 
-        // read one field dataset and scatter it into the memory slab
+        // read one node-staggered dataset and scatter it into the memory slab
         auto read_and_map = [&](const string& path, arr3_double arr) {
             hid_t d_id = H5Dopen2(file_id, path.c_str(), H5P_DEFAULT);
             hid_t fspace = H5Dget_space(d_id);
@@ -238,10 +265,33 @@ void RestartManager::read_field_restart(
             H5Dclose(d_id);
         };
 
+        // read one center-staggered dataset and scatter it into the memory slab
+        auto read_and_map_c = [&](const string& path, arr3_double arr) {
+            hid_t d_id = H5Dopen2(file_id, path.c_str(), H5P_DEFAULT);
+            hid_t fspace = H5Dget_space(d_id);
+            H5Sselect_hyperslab(fspace, H5S_SELECT_SET, offset, NULL, ccount, NULL);
+            H5Dread(d_id, H5T_NATIVE_DOUBLE, cmemspace, fspace, H5P_DEFAULT, buf.data());
+            int k = 0;
+            for (int i = 0; i < (int)ccount[0]; i++)
+                for (int j = 0; j < (int)ccount[1]; j++)
+                    for (int jj = 0; jj < (int)ccount[2]; jj++)
+                        arr[rs.mem.slab.offset[0] + 1 + i]
+                           [rs.mem.slab.offset[1] + 1 + j]
+                           [rs.mem.slab.offset[2] + 1 + jj] = buf[k++];
+            H5Sclose(fspace);
+            H5Dclose(d_id);
+        };
+
         stringstream ss;
-        ss << "/fields/Bx/cycle_" << last_cycle; read_and_map(ss.str(), Bxn);
-        ss.str(""); ss << "/fields/By/cycle_" << last_cycle; read_and_map(ss.str(), Byn);
-        ss.str(""); ss << "/fields/Bz/cycle_" << last_cycle; read_and_map(ss.str(), Bzn);
+        if (haveBcen) {
+            ss << "/fields/Bxc/cycle_" << last_cycle; read_and_map_c(ss.str(), Bxc);
+            ss.str(""); ss << "/fields/Byc/cycle_" << last_cycle; read_and_map_c(ss.str(), Byc);
+            ss.str(""); ss << "/fields/Bzc/cycle_" << last_cycle; read_and_map_c(ss.str(), Bzc);
+        } else {
+            ss << "/fields/Bx/cycle_" << last_cycle; read_and_map(ss.str(), Bxn);
+            ss.str(""); ss << "/fields/By/cycle_" << last_cycle; read_and_map(ss.str(), Byn);
+            ss.str(""); ss << "/fields/Bz/cycle_" << last_cycle; read_and_map(ss.str(), Bzn);
+        }
         ss.str(""); ss << "/fields/Ex/cycle_" << last_cycle; read_and_map(ss.str(), Ex);
         ss.str(""); ss << "/fields/Ey/cycle_" << last_cycle; read_and_map(ss.str(), Ey);
         ss.str(""); ss << "/fields/Ez/cycle_" << last_cycle; read_and_map(ss.str(), Ez);
@@ -265,9 +315,11 @@ void RestartManager::read_field_restart(
             H5Dclose(d_id);
         }
 
+        H5Sclose(cmemspace);
         H5Sclose(memspace);
         H5Fclose(file_id);
     }
+    return haveBcen;
 #endif
 }
 

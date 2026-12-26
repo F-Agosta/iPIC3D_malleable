@@ -508,20 +508,23 @@ bool Collective::testparticle_output_is_off()const
 
 
 
-void Collective::read_field_restart(
+bool Collective::read_field_restart(
     const VCtopology3D* vct,
     const Grid* grid,
     arr3_double Bxn, arr3_double Byn, arr3_double Bzn,
+    arr3_double Bxc, arr3_double Byc, arr3_double Bzc,
     arr3_double Ex, arr3_double Ey, arr3_double Ez,
     array4_double* rhons_, int ns)const
 {
 #ifdef NO_HDF5
   eprintf("Require HDF5 to read from restart file.");
+  return false;
 #else
-  restartManager_->read_field_restart(vct, grid,
-                                      Bxn, Byn, Bzn,
-                                      Ex, Ey, Ez,
-                                      rhons_, ns);
+  return restartManager_->read_field_restart(vct, grid,
+                                             Bxn, Byn, Bzn,
+                                             Bxc, Byc, Bzc,
+                                             Ex, Ey, Ez,
+                                             rhons_, ns);
 #endif
 }
 
