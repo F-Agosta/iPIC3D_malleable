@@ -707,20 +707,6 @@ bool Particles3Dcomm::test_pcls_are_in_domain(const vector_SpeciesParticle& pcls
   }
   return true; // all pcls are in domain
 }
-bool Particles3Dcomm::test_all_pcls_are_in_subdomain()
-{
-  const int size = _pcls.size();
-  for(int pidx=0;pidx<size;pidx++)
-  {
-    SpeciesParticle& pcl = _pcls[pidx];
-    // should vectorize these comparisons
-    bool not_in_subdomain = 
-         pcl.get_x() < xstart || pcl.get_y() < ystart || pcl.get_z() < zstart
-      || pcl.get_x() > xend   || pcl.get_y() > yend   || pcl.get_z() > yend;
-    if(__builtin_expect(not_in_subdomain, false)) return false;
-  }
-  return true; // all pcls are in processor subdomain
-}
 
 // If do_apply_periodic_BC_global is false, then we may need to
 // communicate particles as many as 2*(XLEN+YLEN+ZLEN) times

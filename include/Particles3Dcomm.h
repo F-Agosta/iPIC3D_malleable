@@ -100,7 +100,6 @@ public:
   bool test_Zrght_of_domain(const SpeciesParticle& pcl)
   { return pcl.get_z() > Lz; }
   void apply_nonperiodic_BCs_global(vector_SpeciesParticle&, int pstart);
-  bool test_all_pcls_are_in_subdomain();
   void apply_BCs_globally(vector_SpeciesParticle& pcl_list);
   void apply_BCs_locally(vector_SpeciesParticle& pcl_list,
     int direction, bool apply_shift, bool do_apply_BCs);

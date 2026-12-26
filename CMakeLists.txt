@@ -113,6 +113,7 @@ file(
   fields/*.cpp
   grids/*.cpp
   inputoutput/*.cpp
+  restart/*.cpp
   mathlib/*.cpp
   mpidata/*.cpp
   particles/*.cpp
