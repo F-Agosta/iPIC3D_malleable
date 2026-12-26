@@ -19,6 +19,13 @@
 #   TEST_MODE=baseline CASE=twostream sbatch test_restart_repartition.sh # single stage
 #   TEST_MODE=verify   CASE=weibel   sbatch test_restart_repartition.sh # re-run only the checks
 #
+# Local analysis (preferred): the work node's python3 usually lacks
+# numpy/matplotlib/tables, so instead of verifying on the node, pull the run
+# data to your PC and verify there:
+#   REMOTE_HOST=<cluster-ssh-alias> restart-repartition-test/sync_results.sh --verify
+# which syncs runs/<case>/{save,verify,inputs} (+ restart/ with --with-restart)
+# and then runs TEST_MODE=verify locally against the synced data.
+#
 # CASE:      minimal | weibel | twostream   (master input in inputs/<case>.inp,
 #            derived from the basic test input, inputfiles/Weibel256.inp and
 #            inputfiles/two_stream.inp respectively)
@@ -42,13 +49,26 @@
 #   - ConservedQuantities.txt at common cycles  (scripts/plot_conserved.py --compare)
 #   - reassembled fields at the last common cycle (scripts/read_hdf.py --compare)
 
-module purge
-module load OpenMPI/5.0.x
-
-export UCX_IB_MLX5_DEVX=n
-export LD_LIBRARY_PATH=/home/francesco.agosta/applications/hdf5/lib:${LD_LIBRARY_PATH:-}
-
 set -euo pipefail
+
+# Cluster environment: only load modules when actually running under SLURM on
+# the cluster (auto-detected, override with ON_CLUSTER=1|0). When running
+# locally on your PC (e.g. TEST_MODE=verify against data pulled with
+# sync_results.sh) the cluster modules/HDF5 path are not needed.
+if [[ -z "${ON_CLUSTER:-}" ]]; then
+    if [[ -n "${SLURM_SUBMIT_DIR:-}" || -n "${SLURM_JOB_ID:-}" ]]; then
+        ON_CLUSTER=1
+    else
+        ON_CLUSTER=0
+    fi
+fi
+if [[ "$ON_CLUSTER" == 1 ]]; then
+    module purge
+    module load OpenMPI/5.0.x
+
+    export UCX_IB_MLX5_DEVX=n
+    export LD_LIBRARY_PATH=/home/francesco.agosta/applications/hdf5/lib:${LD_LIBRARY_PATH:-}
+fi
 
 CASE="${CASE:-weibel}"
 TEST_MODE="${TEST_MODE:-all}"
@@ -81,7 +101,11 @@ DIAG_CYCLE=5          # DiagnosticsOutputCycle  -> rows in ConservedQuantities.t
 FIELD_CYCLE=5         # FieldOutputCycle       -> /fields/*/cycle_NNNNNN in proc*.hdf
 PART_CYCLE=0          # ParticlesOutputCycle   -> particle dump off (restart files carry particles)
 
-ROOT="${SLURM_SUBMIT_DIR:-$(pwd)}"
+# IPIC_ROOT: repo root on the machine running this script (cluster job: the
+# submit dir; local verify after sync_results.sh: set IPIC_ROOT to the local
+# copy of the repo). IPIC_SCRIPTS overrides where scripts/ is found.
+ROOT="${IPIC_ROOT:-${SLURM_SUBMIT_DIR:-$(pwd)}}"
+SCRIPTS="${IPIC_SCRIPTS:-$ROOT/scripts}"
 EXE="$ROOT/build-hdf5-ompi51/iPIC3D"
 TEST_ROOT="$ROOT/restart-repartition-test"
 MASTER_INPUT="$TEST_ROOT/inputs/$CASE.inp"
@@ -90,13 +114,17 @@ RUNS="$TEST_ROOT/runs/$CASE"
 GEN_INPUT_DIR="$RUNS/inputs"
 VERIFY_DIR="$RUNS/verify"
 
-if [[ ! -x "$EXE" ]]; then
-    echo "Executable not found: $EXE" >&2
-    exit 1
-fi
-if [[ ! -f "$MASTER_INPUT" ]]; then
-    echo "Master input not found: $MASTER_INPUT" >&2
-    exit 1
+# the executable and the master input are only needed to RUN stages,
+# not for TEST_MODE=verify on already-produced data
+if [[ "$TEST_MODE" != "verify" ]]; then
+    if [[ ! -x "$EXE" ]]; then
+        echo "Executable not found: $EXE" >&2
+        exit 1
+    fi
+    if [[ ! -f "$MASTER_INPUT" ]]; then
+        echo "Master input not found: $MASTER_INPUT" >&2
+        exit 1
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -228,12 +256,13 @@ verify_pair() {  # <ref_stage> <test_stage>
         return 1
     fi
 
+    local rc=0
     # conserved quantities: total energy, momentum, E, B, K at common cycles
     # (columns 2,3,4,5,6 in the whitespace-collapsed format of plot_conserved.py)
-    "$PYTHON" "$ROOT/scripts/plot_conserved.py" \
+    "$PYTHON" "$SCRIPTS/plot_conserved.py" \
         --compare "$RUNS/save/$ref" "$RUNS/save/$test" \
         --columns 2,3,4,5,6 --tol "$TOL" --yscale symlog \
-        --out "$VERIFY_DIR/$pair_name.pdf" || return 1
+        --out "$VERIFY_DIR/$pair_name.pdf" || rc=1
 
     # field maps at the last cycle present in both runs
     cycle=$(last_cycle_of "$test")
@@ -242,16 +271,30 @@ verify_pair() {  # <ref_stage> <test_stage>
     fi
     echo "--- field comparison at cycle $cycle ---"
     for field in $FIELDS; do
-        "$PYTHON" "$ROOT/scripts/read_hdf.py" \
+        "$PYTHON" "$SCRIPTS/read_hdf.py" \
             --directory "$RUNS/save/$ref" \
             --compare "$RUNS/save/$test" \
             --cycle "$cycle" --group fields --comp "$field" \
-            --tol "$TOL" --out-prefix "$VERIFY_DIR/${pair_name}_${field}" || return 1
+            --tol "$TOL" --out-prefix "$VERIFY_DIR/${pair_name}_${field}" || rc=1
     done
+    return "$rc"
 }
 
 run_verify() {
     mkdir -p "$VERIFY_DIR"
+    # the analysis scripts need numpy + matplotlib + PyTables; the cluster's
+    # python3 usually has none of them, in which case verification must be
+    # done locally after pulling the data with sync_results.sh
+    if ! "$PYTHON" -c "import numpy, matplotlib, tables" >/dev/null 2>&1; then
+        echo "VERIFY: $PYTHON on this host lacks numpy/matplotlib/tables - cannot verify here." >&2
+        if [[ "$TEST_MODE" == "verify" ]]; then
+            echo "VERIFY: FAILED (missing python deps; use sync_results.sh + local verify)" >&2
+            exit 1
+        fi
+        echo "  Skipping on-node verification. To verify on your PC:" >&2
+        echo "    REMOTE_HOST=<cluster-ssh-alias> $TEST_ROOT/sync_results.sh --verify CASE=$CASE" >&2
+        return 0
+    fi
     local rc=0
     # restart fidelity: uninterrupted baseline vs same-topology restart
     verify_pair baseline-2 restart-same-2 || rc=1
