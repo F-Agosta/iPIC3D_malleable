@@ -1,5 +1,11 @@
 build*
+/iPIC3D
 .cproject
 .project
 .settings
 Debug*
+
+**/*.hdf
+**/*.log
+data/*
+restart-repartition-test/runs/*
