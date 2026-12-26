@@ -136,6 +136,9 @@ target_include_directories(
 
 if (USE_HDF5)
   target_include_directories(iPIC3Dlib SYSTEM PRIVATE ${HDF5_C_INCLUDE_DIRS})
+  if (HDF5_IS_PARALLEL)
+    target_compile_definitions(iPIC3Dlib PUBLIC PHDF5)
+  endif()
 endif()
 
 #
