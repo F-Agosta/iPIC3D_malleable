@@ -231,9 +231,9 @@ void RestartManager::read_field_restart(
             for (int i = 0; i < (int)count[0]; i++)
                 for (int j = 0; j < (int)count[1]; j++)
                     for (int jj = 0; jj < (int)count[2]; jj++)
-                        arr[rs.mem.slab.offset[0] + i]
-                           [rs.mem.slab.offset[1] + j]
-                           [rs.mem.slab.offset[2] + jj] = buf[k++];
+                        arr[rs.mem.slab.offset[0] + 1 + i]
+                           [rs.mem.slab.offset[1] + 1 + j]
+                           [rs.mem.slab.offset[2] + 1 + jj] = buf[k++];
             H5Sclose(fspace);
             H5Dclose(d_id);
         };
@@ -258,9 +258,9 @@ void RestartManager::read_field_restart(
             for (int i = 0; i < (int)count[0]; i++)
                 for (int j = 0; j < (int)count[1]; j++)
                     for (int jj = 0; jj < (int)count[2]; jj++)
-                        rhons[is][rs.mem.slab.offset[0] + i]
-                                [rs.mem.slab.offset[1] + j]
-                                [rs.mem.slab.offset[2] + jj] = buf[k++];
+                        rhons[is][rs.mem.slab.offset[0] + 1 + i]
+                                [rs.mem.slab.offset[1] + 1 + j]
+                                [rs.mem.slab.offset[2] + 1 + jj] = buf[k++];
             H5Sclose(fspace);
             H5Dclose(d_id);
         }
