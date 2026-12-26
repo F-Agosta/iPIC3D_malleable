@@ -346,13 +346,16 @@ void RestartManager::read_particles_restart(
 
         vector<double> px(dims[0]), py(dims[0]), pz(dims[0]);
         vector<double> pu(dims[0]), pv(dims[0]), pw(dims[0]), pq(dims[0]);
+        vector<double> pid(dims[0]);
 
-        auto read_arr = [&](const string& path, vector<double>& vec) {
+        auto read_arr = [&](const string& path, vector<double>& vec) -> bool {
             hid_t d_id = H5Dopen2(file_id, path.c_str(), H5P_DEFAULT);
             if (d_id >= 0) {
                 H5Dread(d_id, H5T_NATIVE_DOUBLE, memspace, fspace, H5P_DEFAULT, vec.data());
                 H5Dclose(d_id);
+                return true;
             }
+            return false;
         };
 
         ss.str(""); ss << "/particles/species_" << species_number << "/x/cycle_" << last_cycle; read_arr(ss.str(), px);
@@ -362,6 +365,10 @@ void RestartManager::read_particles_restart(
         ss.str(""); ss << "/particles/species_" << species_number << "/v/cycle_" << last_cycle; read_arr(ss.str(), pv);
         ss.str(""); ss << "/particles/species_" << species_number << "/w/cycle_" << last_cycle; read_arr(ss.str(), pw);
         ss.str(""); ss << "/particles/species_" << species_number << "/q/cycle_" << last_cycle; read_arr(ss.str(), pq);
+        // 't' holds the particle ID; read it if the restart file has it,
+        // otherwise fall back to 'q' as before
+        ss.str(""); ss << "/particles/species_" << species_number << "/ID/cycle_" << last_cycle;
+        const bool has_id = read_arr(ss.str(), pid);
 
         // memory slab: append at the current end of the local vectors,
         // keeping only the particles that belong to this subdomain
@@ -374,7 +381,7 @@ void RestartManager::read_particles_restart(
                 x.push_back(px[p]); y.push_back(py[p]); z.push_back(pz[p]);
                 u.push_back(pu[p]); v.push_back(pv[p]); w.push_back(pw[p]);
                 q.push_back(pq[p]);
-                t.push_back(pq[p]); // 'q' as fallback for particle ID, as before
+                t.push_back(has_id ? pid[p] : pq[p]);
             }
         }
         ms.slab.count[0] = x.size() - ms.slab.offset[0];
