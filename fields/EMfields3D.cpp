@@ -38,8 +38,6 @@
 #include "TimeTasks.h"
 #include "ipicmath.h" // for roundup_to_multiple
 #include "Alloc.h"
-#include <cmath>
-#include <cstdio>
 #include "asserts.h"
 #ifndef NO_HDF5
 #endif
@@ -2145,7 +2143,6 @@ void phys2solver(double *vectSolver, const arr3_double vectPhys1, const arr3_dou
         *vectSolver++ = vectPhys3.get(i,j,k);
       }
 }
-
 /*! Calculate Electric field with the implicit solver: the Maxwell solver method is called here */
 void EMfields3D::calculateE(int cycle)
 {
@@ -2207,10 +2204,9 @@ void EMfields3D::calculateE(int cycle)
 
   if (vct->getCartesian_rank() == 0)
     cout << "*** MAXWELL SOLVER ***" << endl;
-  // prepare the source
+  // prepare the source 
   MaxwellSource(bkrylov);
   phys2solver(xkrylov, Ex, Ey, Ez, nxn, nyn, nzn);
-
   // solver
   GMRES(&Field::MaxwellImage, xkrylov, 3 * (nxn - 2) * (nyn - 2) * (nzn - 2),
     bkrylov, 20, 200, GMREStol, this);
@@ -3515,7 +3511,6 @@ void EMfields3D::init()
 
     for (int is = 0; is < ns; is++)
       grid->interpN2C(rhocs, is, rhons);
-
   #endif // NO_HDF5
   }
 }
