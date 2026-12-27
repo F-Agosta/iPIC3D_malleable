@@ -100,7 +100,6 @@ public:
   bool test_Zrght_of_domain(const SpeciesParticle& pcl)
   { return pcl.get_z() > Lz; }
   void apply_nonperiodic_BCs_global(vector_SpeciesParticle&, int pstart);
-  bool test_all_pcls_are_in_subdomain();
   void apply_BCs_globally(vector_SpeciesParticle& pcl_list);
   void apply_BCs_locally(vector_SpeciesParticle& pcl_list,
     int direction, bool apply_shift, bool do_apply_BCs);
@@ -112,13 +111,10 @@ public:
   int separate_and_send_particles();
   void recommunicate_particles_until_done(int min_num_iterations=3);
   void communicate_particles();
-  void redistribute_particles_by_dimension();
   void pad_capacities();
  private:
   void resize_AoS(int nop);
   void resize_SoA(int nop);
-  void redistribute_dimension(int dimension, MPI_Comm row_comm,
-    int row_length);
   void copyParticlesToAoS();
   void copyParticlesToSoA();
 

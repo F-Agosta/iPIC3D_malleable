@@ -379,26 +379,6 @@ void c_Solver::CalculateB() {
   EMf->calculateB();
 }
 
-void c_Solver::RedistributeParticles()
-{
-  // Only needed when restarting with a different (larger) topology.
-  // For a fresh run or a same-topology restart the particles are already
-  // placed correctly, so skip the expensive communication.
-  if (restart_status == 0) return;
-  if (col->getXLENprev() == col->getXLEN() &&
-       col->getYLENprev() == col->getYLEN() &&
-       col->getZLENprev() == col->getZLEN()) return;
-
-   timeTasks_set_main_task(TimeTasks::PARTICLES);
-   pad_particle_capacities();
-   for (int i = 0; i < ns; i++) {
-     part[i].redistribute_particles_by_dimension();
-   }
-   for (int i = 0; i < nstestpart; i++) {
-     testpart[i].redistribute_particles_by_dimension();
-   }
-}
-
 /*  -------------- */
 /*!  Particle mover */
 /*  -------------- */
