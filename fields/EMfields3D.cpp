@@ -190,6 +190,73 @@ EMfields3D::EMfields3D(Collective * col, Grid * grid, VirtualTopology3D *vct) :
   Bx_tot.setall(0.);
   By_tot.setall(0.);
   Bz_tot.setall(0.);
+  // Zero-initialize every field and moment array. Freshly started processes
+  // get zeroed pages from the OS, so any element not covered by the
+  // initialization/restart/deposit paths used to read 0.0 by accident.
+  // Processes re-spawned at runtime (DMRlib reconfiguration) inherit a
+  // dirty heap, and those never-written elements (e.g. ghost/corner cells
+  // not refilled by the halo communications) surfaced as garbage/NaN and
+  // crashed the Maxwell solver. Zeroing here makes the behavior identical
+  // for every generation regardless of the heap state.
+  Ex.setall(0.);
+  Ey.setall(0.);
+  Ez.setall(0.);
+  Exth.setall(0.);
+  Eyth.setall(0.);
+  Ezth.setall(0.);
+  Bxn.setall(0.);
+  Byn.setall(0.);
+  Bzn.setall(0.);
+  rhon.setall(0.);
+  Jx.setall(0.);
+  Jy.setall(0.);
+  Jz.setall(0.);
+  Jxh.setall(0.);
+  Jyh.setall(0.);
+  Jzh.setall(0.);
+  rhons.setall(0.);
+  rhocs.setall(0.);
+  Jxs.setall(0.);
+  Jys.setall(0.);
+  Jzs.setall(0.);
+  pXXsn.setall(0.);
+  pXYsn.setall(0.);
+  pXZsn.setall(0.);
+  pYYsn.setall(0.);
+  pYZsn.setall(0.);
+  pZZsn.setall(0.);
+  PHI.setall(0.);
+  Bxc.setall(0.);
+  Byc.setall(0.);
+  Bzc.setall(0.);
+  rhoc.setall(0.);
+  rhoh.setall(0.);
+  tempXC.setall(0.);
+  tempYC.setall(0.);
+  tempZC.setall(0.);
+  tempXN.setall(0.);
+  tempYN.setall(0.);
+  tempZN.setall(0.);
+  tempC.setall(0.);
+  tempX.setall(0.);
+  tempY.setall(0.);
+  tempZ.setall(0.);
+  temp2X.setall(0.);
+  temp2Y.setall(0.);
+  temp2Z.setall(0.);
+  imageX.setall(0.);
+  imageY.setall(0.);
+  imageZ.setall(0.);
+  Dx.setall(0.);
+  Dy.setall(0.);
+  Dz.setall(0.);
+  vectX.setall(0.);
+  vectY.setall(0.);
+  vectZ.setall(0.);
+  divC.setall(0.);
+  Jx_ext.setall(0.);
+  Jy_ext.setall(0.);
+  Jz_ext.setall(0.);
   //
   PoissonCorrection = false;
   if (col->getPoissonCorrection()=="yes"){
