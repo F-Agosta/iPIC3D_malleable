@@ -787,12 +787,6 @@ int Collective::read_from_settings() {
         return -1;
     }
 
-    // TEMPORARY restart diagnostics (DMR debugging)
-    cerr << "RESTART-DIAG rank " << MPIdata::get_rank()
-         << ": pastLEN=" << pastXLEN << "x" << pastYLEN << "x" << pastZLEN
-         << " currLEN=" << XLEN << "x" << YLEN << "x" << ZLEN
-         << " nc_prev=" << nc_prev[0] << " last_cycle=" << last_cycle << endl;
-
     RestartManager::RestartState state;
     state.nc[0]      = nc_prev[0];
     state.nc[1]      = nc_prev[1];

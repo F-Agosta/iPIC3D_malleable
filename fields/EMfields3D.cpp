@@ -2145,100 +2145,6 @@ void phys2solver(double *vectSolver, const arr3_double vectPhys1, const arr3_dou
         *vectSolver++ = vectPhys3.get(i,j,k);
       }
 }
-// TEMPORARY restart diagnostics (DMR debugging): scan every array that feeds
-// the Maxwell solve (MaxwellSource / MaxwellImage inputs) for non-finite
-// values, and sanity-check the field communicator with a known-pattern
-// allreduce (a broken comm would poison every collective norm/dot in GMRES).
-// Collective over the field comm (must be called by all ranks).
-void EMfields3D::checkFinite(const char* tag)
-{
-  const VirtualTopology3D * vct = &get_vct();
-  static long verbose_calls = 0;   // full per-array report for the first calls
-  const bool verbose = (verbose_calls < 6);
-
-  long nbad_total = 0;
-
-  auto scan3 = [&](const char* name, const_arr3_double a,
-                   int n1, int n2, int n3) {
-    long nbad = 0;
-    double vmax = 0.0;
-    for (int i = 0; i < n1; i++)
-      for (int j = 0; j < n2; j++)
-        for (int k = 0; k < n3; k++) {
-          const double v = a.get(i, j, k);
-          if (!std::isfinite(v)) nbad++;
-          const double t = std::fabs(v);
-          if (t > vmax) vmax = t;
-        }
-    nbad_total += nbad;
-    if (nbad > 0 || verbose)
-      fprintf(stderr, "FIELD-CHK %s rank %d %-6s bad=%ld max=%g\n",
-              tag, vct->getCartesian_rank(), name, nbad, vmax);
-  };
-
-  // node arrays (nxn, nyn, nzn), ghosts included
-  scan3("Ex", Ex, nxn, nyn, nzn);
-  scan3("Ey", Ey, nxn, nyn, nzn);
-  scan3("Ez", Ez, nxn, nyn, nzn);
-  scan3("Bxn", Bxn, nxn, nyn, nzn);
-  scan3("Byn", Byn, nxn, nyn, nzn);
-  scan3("Bzn", Bzn, nxn, nyn, nzn);
-  scan3("Bxce", Bx_ext, nxn, nyn, nzn);
-  scan3("Byce", By_ext, nxn, nyn, nzn);
-  scan3("Bzce", Bz_ext, nxn, nyn, nzn);
-  scan3("Jxh", Jxh, nxn, nyn, nzn);
-  scan3("Jyh", Jyh, nxn, nyn, nzn);
-  scan3("Jzh", Jzh, nxn, nyn, nzn);
-
-  // center arrays (nxc, nyc, nzc)
-  scan3("Bxc", Bxc, nxc, nyc, nzc);
-  scan3("Byc", Byc, nxc, nyc, nzc);
-  scan3("Bzc", Bzc, nxc, nyc, nzc);
-  scan3("rhoh", rhoh, nxc, nyc, nzc);
-
-  // species arrays [ns][nxn][nyn][nzn]
-  auto scan4 = [&](const char* name, const_array_ref4<double> a) {
-    long nbad = 0;
-    double vmax = 0.0;
-    for (int is = 0; is < ns; is++)
-      for (int i = 0; i < nxn; i++)
-        for (int j = 0; j < nyn; j++)
-          for (int k = 0; k < nzn; k++) {
-            const double v = a.get(is, i, j, k);
-            if (!std::isfinite(v)) nbad++;
-            const double t = std::fabs(v);
-            if (t > vmax) vmax = t;
-          }
-    nbad_total += nbad;
-    if (nbad > 0 || verbose)
-      fprintf(stderr, "FIELD-CHK %s rank %d %-6s bad=%ld max=%g\n",
-              tag, vct->getCartesian_rank(), name, nbad, vmax);
-  };
-  scan4("rhons", rhons);
-  scan4("Jxs", Jxs);
-  scan4("Jys", Jys);
-  scan4("Jzs", Jzs);
-  scan4("pXXsn", pXXsn);
-  scan4("pXYsn", pXYsn);
-  scan4("pXZsn", pXZsn);
-  scan4("pYYsn", pYYsn);
-  scan4("pYZsn", pYZsn);
-  scan4("pZZsn", pZZsn);
-
-  // field communicator sanity: sum of ranks must be size*(size-1)/2
-  int csize = 0, crank = 0, comm_ok = 0;
-  MPI_Comm fieldcomm = vct->getFieldComm();
-  MPI_Comm_size(fieldcomm, &csize);
-  MPI_Comm_rank(fieldcomm, &crank);
-  long rsum = crank;
-  MPI_Allreduce(MPI_IN_PLACE, &rsum, 1, MPI_LONG, MPI_SUM, fieldcomm);
-  if (rsum == (long)csize * (csize - 1) / 2) comm_ok = 1;
-
-  if (nbad_total > 0 || !comm_ok || verbose)
-    fprintf(stderr, "FIELD-CHK %s rank %d total_bad=%ld comm_size=%d comm_ok=%d\n",
-            tag, vct->getCartesian_rank(), nbad_total, csize, comm_ok);
-  verbose_calls++;
-}
 
 /*! Calculate Electric field with the implicit solver: the Maxwell solver method is called here */
 void EMfields3D::calculateE(int cycle)
@@ -2249,9 +2155,6 @@ void EMfields3D::calculateE(int cycle)
 
   if (vct->getCartesian_rank() == 0)
     cout << "*** E CALCULATION ***" << endl;
-
-  // TEMPORARY restart diagnostics (DMR debugging)
-  checkFinite("calculateE-entry");
 
   array3_double divE     (nxc, nyc, nzc);
   array3_double gradPHIX (nxn, nyn, nzn);
@@ -2308,26 +2211,6 @@ void EMfields3D::calculateE(int cycle)
   MaxwellSource(bkrylov);
   phys2solver(xkrylov, Ex, Ey, Ez, nxn, nyn, nzn);
 
-  // TEMPORARY restart diagnostics (DMR debugging): scan the vectors that
-  // enter the Maxwell GMRES (x initial guess, b source). A NaN in either
-  // makes the initial residual NaN, GMRES skips its while-loop (k stays 0)
-  // and then reads H[-1] at the back-substitution -> SIGSEGV.
-  {
-    static long calls = 0;
-    const long n = 3L * (nxn - 2) * (nyn - 2) * (nzn - 2);
-    long nb = 0, nxk = 0;
-    double maxb = 0.0;
-    for (long q = 0; q < n; q++) {
-      if (!std::isfinite(bkrylov[q])) nb++;
-      if (!std::isfinite(xkrylov[q])) nxk++;
-      const double t = std::fabs(bkrylov[q]);
-      if (t > maxb) maxb = t;
-    }
-    if (nb > 0 || nxk > 0 || calls < 6)
-      fprintf(stderr, "KRYLOV-CHK rank %d cycle %d bad_b=%ld bad_x=%ld max_b=%g\n",
-              vct->getCartesian_rank(), cycle, nb, nxk, maxb);
-    calls++;
-  }
   // solver
   GMRES(&Field::MaxwellImage, xkrylov, 3 * (nxn - 2) * (nyn - 2) * (nzn - 2),
     bkrylov, 20, 200, GMREStol, this);
@@ -3633,9 +3516,6 @@ void EMfields3D::init()
     for (int is = 0; is < ns; is++)
       grid->interpN2C(rhocs, is, rhons);
 
-    // TEMPORARY restart diagnostics (DMR debugging): state of the restored
-    // arrays before any re-deposition happens
-    checkFinite("after-read");
   #endif // NO_HDF5
   }
 }

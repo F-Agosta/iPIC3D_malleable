@@ -119,7 +119,6 @@ int main(int argc, char **argv) {
 
   timeTasks.resetCycle();
   KCode.CalculateMoments();
-  KCode.dump_moments_diag("pre-loop");
   for (int i = KCode.FirstCycle(); i < KCode.LastCycle(); i++) {
 
     if (KCode.get_myrank() == 0)
@@ -127,7 +126,6 @@ int main(int argc, char **argv) {
 
     timeTasks.resetCycle();
     KCode.CalculateField(i);
-    KCode.dump_moments_diag("in-loop");
     KCode.ParticlesMover();
     KCode.CalculateB();
     KCode.CalculateMoments();

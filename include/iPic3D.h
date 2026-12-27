@@ -81,8 +81,6 @@ namespace iPic3D {
     void WriteTestParticles(int cycle);
     void WriteOutput(int cycle);
     void Finalize();
-    // TEMPORARY restart diagnostics (DMR debugging)
-    void dump_moments_diag(const char* tag);
     // stop the timing counters only (used when a generation is torn down
     // for a DMR reconfiguration and must not run the full Finalize)
     void stop_timing();

@@ -80,10 +80,6 @@ class EMfields3D                // :public Field
     void initTaylorGreen();
     /*! Calculate Electric field using the implicit Maxwell solver */
     void calculateE(int cycle);
-    /*! TEMPORARY restart diagnostics (DMR debugging): scan the arrays that
-        feed the Maxwell solve for non-finite values and sanity-check the
-        field communicator (collective over the field comm) */
-    void checkFinite(const char* tag);
     /*! Image of Poisson Solver (for SOLVER) */
     void PoissonImage(double *image, double *vector);
     /*! Image of Maxwell Solver (for Solver) */

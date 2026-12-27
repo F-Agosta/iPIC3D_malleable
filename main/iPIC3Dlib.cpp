@@ -816,20 +816,6 @@ void c_Solver::Finalize() {
   stop_timing();
 }
 
-// TEMPORARY restart diagnostics (DMR debugging): sample of the moments
-void c_Solver::dump_moments_diag(const char* tag)
-{
-  double rsum = 0.0, jsum = 0.0;
-  for (int i = 1; i < 3; i++)
-    for (int j = 1; j < 3; j++)
-      for (int k = 1; k < 3; k++) {
-        rsum += EMf->getRHOns(i, j, k, 0);
-        jsum += EMf->getJxs(i, j, k, 0);
-      }
-  fprintf(stderr, "MOMENTS-DIAG %s rank %d rho0sum=%g Jx0sum=%g\n",
-          tag, myrank, rsum, jsum);
-}
-
 // stop the timing counters only: used on the DMR teardown path, where a
 // generation must not run the full Finalize (no finalize checkpoint)
 void c_Solver::stop_timing() {
