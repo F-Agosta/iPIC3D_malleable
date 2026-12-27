@@ -3598,6 +3598,11 @@ void EMfields3D::init()
     // solver does (Bxn = interpC2N(Bxc)); otherwise derive the centers
     // from the nodes
     if (haveBcen) {
+      // interpC2N reads the ghost centers at the boundary-adjacent nodes,
+      // so they must be communicated first (same order as calculateB)
+      communicateCenterBC(nxc, nyc, nzc, Bxc, col->bcBx[0],col->bcBx[1],col->bcBx[2],col->bcBx[3],col->bcBx[4],col->bcBx[5], vct,this);
+      communicateCenterBC(nxc, nyc, nzc, Byc, col->bcBy[0],col->bcBy[1],col->bcBy[2],col->bcBy[3],col->bcBy[4],col->bcBy[5], vct,this);
+      communicateCenterBC(nxc, nyc, nzc, Bzc, col->bcBz[0],col->bcBz[1],col->bcBz[2],col->bcBz[3],col->bcBz[4],col->bcBz[5], vct,this);
       grid->interpC2N(Bxn, Bxc);
       grid->interpC2N(Byn, Byc);
       grid->interpC2N(Bzn, Bzc);
