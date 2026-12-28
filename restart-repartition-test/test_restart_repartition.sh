@@ -324,6 +324,18 @@ run_repartition_4_to_8(){ run_stage restart-4-to-8  8 8 restart-2-to-4; }
 run_control_8()         { run_stage restart-same-8  8 8 restart-4-to-8; }
 run_repartition_8_to_4(){ run_stage restart-8-to-4  4 4 restart-4-to-8; }
 
+# Auto-clean previous runs for this CASE before a full run (TEST_MODE=all).
+# Single-stage modes and verify keep existing data: they depend on previous
+# stages' checkpoints and on produced results. Opt out with CLEAN_RUNS=0.
+if [[ "$TEST_MODE" == "all" && "${CLEAN_RUNS:-1}" == "1" && -d "$RUNS" ]]; then
+    case "$RUNS" in
+        */restart-repartition-test/runs/*) ;;
+        *) echo "Refusing to clean unexpected path: $RUNS" >&2; exit 2 ;;
+    esac
+    echo "Cleaning previous runs: $RUNS"
+    rm -rf "$RUNS"
+fi
+
 case "$TEST_MODE" in
     baseline)              run_baseline ;;
     control)               run_control ;;
