@@ -8,3 +8,7 @@ Debug*
 **/*.log
 data/*
 restart-repartition-test/runs/*
+
+# SLURM job logs written to the repo root by the test drivers
+/*.out
+/*.err
