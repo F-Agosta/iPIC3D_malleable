@@ -1,0 +1,108 @@
+# Magnetosphere-like (Dipole) load-mapping case for iPIC3D.
+# Derived from inputfiles/Magnetosphere2D.inp, shrunk to the 8-rank laptop
+# setup used for inputfiles/LoadMap.inp. Purpose: a case with STRUCTURAL
+# per-domain particle-count imbalance (planetary cavity + solar-wind
+# inflow/outflow), unlike the count-uniform GEM case.
+#
+# Parameters changed relative to Magnetosphere2D.inp (all others kept):
+#   nxc/nyc/nzc          : 512/1/512 -> 64/64/8 (laptop-size 3D grid;
+#                          same domain as LoadMap.inp)
+#   XLEN/YLEN/ZLEN       : 4/1/2 -> 4/2/1 (8 ranks, decomposition in x and y)
+#   Lx/Ly/Lz             : 50/1/50 -> 20/20/10
+#   x/y/z_center         : 20/0.5/25 -> 10/10/5 (planet mid-domain)
+#   L_square (radius)    : 0.8 -> 4.0 (cavity: particles inside are
+#                          deleted every cycle; the 4 central ranks lose ~13%
+#                          of their particles, edge ranks ~0)
+#   npcelx/y/z           : 4 -> 3 (64*64*8 cells * 27 * 2 species
+#                          = 1.77M particles)
+#   u0 (solar wind)      : 0.02 -> 0.1 (crossing time ~200 cycles so the
+#                          flow is visible within the run)
+#   Vinj                 : 0.02 -> 0.1 (match u0)
+#   ncycles              : 3000002 -> 400 (fits the ~5 min budget; snapshots
+#                          at 0, 100, 200, 300, 399)
+#   WriteMethod/SimulationName: shdf5/Dipole2D -> pvtk/LoadMapDipole
+# Physics-machinery choices (BCs, tolerances, NiterMover=8, NpMaxNpRatio,
+# B0/B1 dipole parameters, thermal velocities) follow the template.
+#
+# Boundary conditions (as in the template): x-left = REEMISSION (2) inflow
+# reservoir maintained at rhoINJECT; x-right and y walls = OPENBCOut (3)
+# absorbing; z periodic. PERIODICX=0, PERIODICY=0, PERIODICZ=1.
+
+SaveDirName = data
+RestartDirName = data
+NpMaxNpRatio = 3.0
+Case              = Dipole
+PoissonCorrection = no
+WriteMethod       = pvtk
+SimulationName    = LoadMapDipoleCuts399
+B0x = 0.0
+B0y = 0.0
+B0z = 0.0001
+B1x = 0.0
+B1y = 0.0
+B1z = 2.0
+x_center =   10.0             # center of the dipole - X
+y_center =   10.0             # center of the dipole - Y
+z_center =    5.0             # center of the dipole - Z
+L_square =    4.0             # radius of the planet (particles deleted inside)
+dt = 0.1
+ncycles = 400
+th = 1.0
+c = 1.0
+Smooth = 1.0
+Lx = 20.0
+Ly = 20.0
+Lz = 10.0
+nxc = 64
+nyc = 64
+nzc = 8
+XLEN = 4
+YLEN = 2
+ZLEN = 1
+# Cuts optimized offline on the frozen cycle-399 load map (opt_cuts.py).
+CUT_X = 11 23 44
+CUT_Y = 31
+PERIODICX = 0
+PERIODICY = 0
+PERIODICZ = 1
+ns = 2
+qom =      -64.0  1.0
+rhoINIT =   1.0   1.0
+rhoINJECT = 1.0   1.0
+TrackParticleID = 0  0
+npcelx =      3  3
+npcely =      3  3
+npcelz =      3  3
+uth  =      0.045  0.0063
+vth  =      0.045  0.0063
+wth  =      0.045  0.0063
+u0 =      0.1     0.1
+v0 =      0.0     0.0
+w0 =      0.0     0.0
+    bcPHIfaceXright = 1
+    bcPHIfaceXleft  = 1
+    bcPHIfaceYright = 1
+    bcPHIfaceYleft  = 1
+    bcPHIfaceZright = 1
+    bcPHIfaceZleft  = 1
+    bcEMfaceXright = 2
+    bcEMfaceXleft  = 2
+    bcEMfaceYright = 2
+    bcEMfaceYleft  = 2
+    bcEMfaceZright = 2
+    bcEMfaceZleft  = 2
+    bcPfaceXright = 3
+    bcPfaceXleft  = 2
+    bcPfaceYright = 3
+    bcPfaceYleft  = 3
+    bcPfaceZright = 3
+    bcPfaceZleft  = 3
+    verbose = 1
+    Vinj = 0.1
+   CGtol = 1E-3
+   GMREStol = 1E-3
+   NiterMover  = 8
+   FieldOutputCycle = 0
+   ParticlesOutputCycle = 0
+   RestartOutputCycle = 0
+   CallFinalize = 0
