@@ -33,6 +33,7 @@
 #endif
 #include <string>
 #include <memory>
+#include <vector>
 #include "VCtopology3D.h"
 #include "Grid3DCU.h"
 #include "aligned_vector.h"
@@ -58,6 +59,9 @@ class Collective
     };
     int read_enum_parameter(const char* option_name, const char* default_value,
       const ConfigFile& config);
+    /*! Build the subdomain boundary arrays from the CUT_* input keys
+     *  (legacy uniform boundaries when a key is absent). */
+    void init_boundaries(const ConfigFile* config);
   public:
     static const char* get_name_of_enum(int in);
   public:
@@ -96,6 +100,13 @@ class Collective
     int getXLEN()const{ return (XLEN); }
     int getYLEN()const{ return (YLEN); }
     int getZLEN()const{ return (ZLEN); }
+    /*! global cell index where subdomain i starts (i in [0, LEN]) */
+    int getXBoundary(int i)const{ return (xBound[i]); }
+    int getYBoundary(int i)const{ return (yBound[i]); }
+    int getZBoundary(int i)const{ return (zBound[i]); }
+    bool hasCutsX()const{ return (cutsX); }
+    bool hasCutsY()const{ return (cutsY); }
+    bool hasCutsZ()const{ return (cutsZ); }
     bool getPERIODICX()const{ return (PERIODICX); }
     bool getPERIODICY()const{ return (PERIODICY); }
     bool getPERIODICZ()const{ return (PERIODICZ); }
@@ -257,6 +268,15 @@ class Collective
     int XLEN;
     int YLEN;
     int ZLEN;
+    /*! subdomain boundaries in global cell indices (size LEN+1):
+     *  subdomain i covers cells [xBound[i], xBound[i+1]) */
+    std::vector<int> xBound;
+    std::vector<int> yBound;
+    std::vector<int> zBound;
+    /*! true when the corresponding CUT_* key was present in the input */
+    bool cutsX;
+    bool cutsY;
+    bool cutsZ;
     /*! periodicity in each direction */
     bool PERIODICX;
     bool PERIODICY;

@@ -36,44 +36,17 @@ Grid3DCU::Grid3DCU(CollectiveIO * col, VirtualTopology3D * vct):
   assert_le(col->getYLEN(),col->getNyc());
   assert_le(col->getZLEN(),col->getNzc());
 
-  // get number of cells restricted to regular (untruncated) subdomain
-  const int nxc_rr = ceiling_of_ratio(col->getNxc(), col->getXLEN());
-  const int nyc_rr = ceiling_of_ratio(col->getNyc(), col->getYLEN());
-  const int nzc_rr = ceiling_of_ratio(col->getNzc(), col->getZLEN());
-
-  nxc_r = nxc_rr;
-  nyc_r = nyc_rr;
-  nzc_r = nzc_rr;
-
-  num_cells_rr = nxc_rr*nyc_rr*nzc_rr;
-
-  // Truncate the number of cells appropriately in the upper process.
-  // (We truncate rather than extend to avoid causing any load imbalance.)
-  //
-  if(vct->isXupper()) nxc_r = col->getNxc()-nxc_r*(col->getXLEN()-1);
-  if(vct->isYupper()) nyc_r = col->getNyc()-nyc_r*(col->getYLEN()-1);
-  if(vct->isZupper()) nzc_r = col->getNzc()-nzc_r*(col->getZLEN()-1);
-  //
-  assert_lt(0,nxc_r); assert_le(nxc_r,nxc_rr);
-  assert_lt(0,nyc_r); assert_le(nyc_r,nyc_rr);
-  assert_lt(0,nzc_r); assert_le(nzc_r,nzc_rr);
-
-  // These restrictions should be removed.
-  //
-  // An objection to removing them is that the user can always
-  // increase the number of mesh cells appropriately to be a
-  // multiple of XLEN, but as a rejoinder, it is desirable to be
-  // able to change the number of processors without changing
-  // the discretized problem in any way and without divisibility
-  // restrictions.
-  //
-  //assert_divides(vct->getXLEN(), col->getNxc());
-  //assert_divides(vct->getYLEN(), col->getNyc());
-  //assert_divides(vct->getZLEN(), col->getNzc());
-  //
-  //assert_eq(nxc_r,nxc_rr);
-  //assert_eq(nyc_r,nyc_rr);
-  //assert_eq(nzc_r,nzc_rr);
+  // Subdomain extents from the boundary arrays: subdomain i covers global
+  // cells [boundary(i), boundary(i+1)). Without CUT_* keys the boundaries
+  // are the legacy uniform ones, so this is the same decomposition as before.
+  const int cx = vct->getCoordinates(0);
+  const int cy = vct->getCoordinates(1);
+  const int cz = vct->getCoordinates(2);
+  nxc_r = col->getXBoundary(cx+1) - col->getXBoundary(cx);
+  nyc_r = col->getYBoundary(cy+1) - col->getYBoundary(cy);
+  nzc_r = col->getZBoundary(cz+1) - col->getZBoundary(cz);
+  num_cells_rr = nxc_r*nyc_r*nzc_r;
+  assert_lt(0,nxc_r); assert_lt(0,nyc_r); assert_lt(0,nzc_r);
 
   // add two for ghost cells
   nxc = nxc_r + 2;
@@ -87,27 +60,13 @@ Grid3DCU::Grid3DCU(CollectiveIO * col, VirtualTopology3D * vct):
   assert(dy == col->getLy() / col->getNyc());
   assert(dz == col->getLz() / col->getNzc());
 
-  // local grid dimensions and boundaries of active nodes
-  //
-  // width of an ordinary subdomain
-  //
-  const double xWidth = dx*nxc_rr;
-  const double yWidth = dy*nyc_rr;
-  const double zWidth = dz*nzc_rr;
-  //const double xWidth = (col->getLx() / (double) vct->getXLEN());
-  //const double yWidth = (col->getLy() / (double) vct->getYLEN());
-  //const double zWidth = (col->getLz() / (double) vct->getZLEN());
-  //assert_almost_eq(dx*(nxc_r),xWidth,dx*1e-8);
-  //assert_almost_eq(dy*(nyc_r),yWidth,dy*1e-8);
-  //assert_almost_eq(dz*(nzc_r),zWidth,dz*1e-8);
-  //
-  xStart = vct->getCoordinates(0) * xWidth;
-  yStart = vct->getCoordinates(1) * yWidth;
-  zStart = vct->getCoordinates(2) * zWidth;
-  //
-  xEnd = xStart + xWidth - (nxc_rr-nxc_r)*dx;
-  yEnd = yStart + yWidth - (nyc_rr-nyc_r)*dy;
-  zEnd = zStart + zWidth - (nzc_rr-nzc_r)*dz;
+  // local grid boundaries of the proper subdomain, from the boundary arrays
+  xStart = col->getXBoundary(cx) * dx;
+  yStart = col->getYBoundary(cy) * dy;
+  zStart = col->getZBoundary(cz) * dz;
+  xEnd   = col->getXBoundary(cx+1) * dx;
+  yEnd   = col->getYBoundary(cy+1) * dy;
+  zEnd   = col->getZBoundary(cz+1) * dz;
 
   init_derived_parameters();
 }

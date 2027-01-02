@@ -78,19 +78,26 @@ void write_load_map(
   const int rank = MPIdata::get_rank();
   const int nprocs = vct->getXLEN() * vct->getYLEN() * vct->getZLEN();
 
-  // Local interior cells (guarded arrays include one ghost layer per side).
-  const int lxc = grid->getNXC() - 2;
-  const int lyc = grid->getNYC() - 2;
-  const int lzc = grid->getNZC() - 2;
+  // Local interior cells from the subdomain boundaries (guarded arrays
+  // include one ghost layer per side).
+  const int cx = vct->getCoordinates(0);
+  const int cy = vct->getCoordinates(1);
+  const int cz = vct->getCoordinates(2);
+  const int x0 = col->getXBoundary(cx);
+  const int y0 = col->getYBoundary(cy);
+  const int z0 = col->getZBoundary(cz);
+  const int lxc = col->getXBoundary(cx+1) - x0;
+  const int lyc = col->getYBoundary(cy+1) - y0;
+  const int lzc = col->getZBoundary(cz+1) - z0;
   const int NXC = col->getNxc();
   const int NYC = col->getNyc();
   const int NZC = col->getNzc();
   const double dx = col->getDx();
   const double dy = col->getDy();
   const double dz = col->getDz();
-  assert(lxc * vct->getXLEN() == NXC);
-  assert(lyc * vct->getYLEN() == NYC);
-  assert(lzc * vct->getZLEN() == NZC);
+  assert_eq(lxc, grid->getNXC() - 2);
+  assert_eq(lyc, grid->getNYC() - 2);
+  assert_eq(lzc, grid->getNZC() - 2);
 
   // Count particles per interior cell, all species summed. The cell a
   // particle belongs to is computed exactly as the rest of the code does
@@ -126,11 +133,6 @@ void write_load_map(
 
   // Create the output directory (plain mkdir; not a collective operation).
   mkdir(cfg.dir.c_str(), 0755);
-
-  // Global node extents of this rank's piece (uniform decomposition).
-  const int x0 = vct->getCoordinates(0) * lxc;
-  const int y0 = vct->getCoordinates(1) * lyc;
-  const int z0 = vct->getCoordinates(2) * lzc;
 
   // --- per-rank piece: loadmap/loadmap_c<cycle>_r<rank>.vtr ---
   {
@@ -205,11 +207,12 @@ void write_load_map(
       const int ix = r / (vct->getYLEN() * vct->getZLEN());
       const int iy = (r / vct->getZLEN()) % vct->getYLEN();
       const int iz = r % vct->getZLEN();
-      const int rx = ix * lxc;
-      const int ry = iy * lyc;
-      const int rz = iz * lzc;
+      const int rx = col->getXBoundary(ix);
+      const int ry = col->getYBoundary(iy);
+      const int rz = col->getZBoundary(iz);
       fprintf(f, "  <Piece Extent=\"%d %d %d %d %d %d\" Source=\"loadmap_c%d_r%d.vtr\"/>\n",
-              rx, rx + lxc, ry, ry + lyc, rz, rz + lzc, cycle, r);
+              rx, col->getXBoundary(ix+1), ry, col->getYBoundary(iy+1),
+              rz, col->getZBoundary(iz+1), cycle, r);
     }
     fprintf(f, " </PRectilinearGrid>\n");
     fprintf(f, "</VTKFile>\n");

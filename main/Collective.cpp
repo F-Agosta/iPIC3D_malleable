@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <vector>
+#include <sstream>
 #include "input_array.h"
 #include "ipichdf5.h"
 #include "Collective.h"
@@ -75,6 +76,53 @@ const char* Collective::get_name_of_enum(int in)
   assert_ge(in, 0);
   assert_lt(in, NUMBER_OF_ENUMS);
   return enumNames[in];
+}
+
+/*! Build the subdomain boundary arrays for the three axes.
+ *
+ * Without a CUT_* key the boundaries reproduce the legacy uniform
+ * decomposition exactly (ceil width, last subdomain takes the remainder),
+ * so runs without cuts and runs with explicit uniform cuts follow the same
+ * code path. With CUT_<axis> = c1 c2 ... the values are the global cell
+ * indices where each new subdomain starts: exactly LEN-1 values, strictly
+ * increasing, each in [1, N-1]. Any violation is a hard error. */
+void Collective::init_boundaries(const ConfigFile* config) {
+  const int L[3] = {XLEN, YLEN, ZLEN};
+  const int N[3] = {nxc, nyc, nzc};
+  const char* keys[3] = {"CUT_X", "CUT_Y", "CUT_Z"};
+  std::vector<int>* bounds[3] = {&xBound, &yBound, &zBound};
+  bool* flags[3] = {&cutsX, &cutsY, &cutsZ};
+  for (int a = 0; a < 3; a++) {
+    std::vector<int>& b = *bounds[a];
+    b.assign(L[a] + 1, 0);
+    if (config && config->keyExists(keys[a])) {
+      *flags[a] = true;
+      std::istringstream ss(config->read<std::string>(keys[a]));
+      std::vector<int> cuts;
+      int v;
+      while (ss >> v) cuts.push_back(v);
+      if ((int)cuts.size() != L[a] - 1)
+        eprintf("%s must list exactly %d cut positions, got %d",
+                keys[a], L[a] - 1, (int)cuts.size());
+      for (int i = 0; i < L[a] - 1; i++) {
+        if (cuts[i] < 1 || cuts[i] > N[a] - 1)
+          eprintf("%s cut %d outside [1, %d]", keys[a], cuts[i], N[a] - 1);
+        if (i > 0 && cuts[i] <= cuts[i-1])
+          eprintf("%s cuts must be strictly increasing", keys[a]);
+        b[i+1] = cuts[i];
+      }
+      b[L[a]] = N[a];
+    } else {
+      *flags[a] = false;
+      const int w = (N[a] + L[a] - 1) / L[a]; // ceiling_of_ratio(N, L)
+      for (int i = 0; i <= L[a]; i++) b[i] = i * w;
+      b[L[a]] = N[a];
+    }
+    for (int i = 0; i < L[a]; i++)
+      if (b[i] >= b[i+1])
+        eprintf("%s produces an empty subdomain [%d, %d)",
+                keys[a], b[i], b[i+1]);
+  }
 }
 
 /*! Read the input file from text file and put the data in a collective wrapper: if it's a restart read from input file basic sim data and load particles and EM field from restart file */
@@ -218,6 +266,7 @@ void Collective::ReadInput(string inputfile) {
   XLEN = config.read < int >("XLEN",1);
   YLEN = config.read < int >("YLEN",1);
   ZLEN = config.read < int >("ZLEN",1);
+  init_boundaries(&config);
   PERIODICX = config.read < bool >("PERIODICX",true);
   PERIODICY = config.read < bool >("PERIODICY",true);
   PERIODICZ = config.read < bool >("PERIODICZ",true);
@@ -816,6 +865,11 @@ int Collective::ReadRestart(string inputfile) {
   status = H5Dclose(dataset_id);
   status = H5Fclose(file_id);
 
+  // CUT_* boundaries are not stored in restart files: restarting a
+  // cut-decomposed run falls back to the uniform decomposition.
+  warning_printf("restart does not preserve CUT_* boundaries; using uniform decomposition");
+  init_boundaries(nullptr);
+
   // deallocate
 #endif
   return (0);
@@ -1168,9 +1222,9 @@ void Collective::init_derived_parameters()
     bool xerror = false;
     bool yerror = false;
     bool zerror = false;
-    if(nxc % XLEN) xerror=true;
-    if(nyc % YLEN) yerror=true;
-    if(nzc % ZLEN) zerror=true;
+    if(!cutsX && nxc % XLEN) xerror=true;
+    if(!cutsY && nyc % YLEN) yerror=true;
+    if(!cutsZ && nzc % ZLEN) zerror=true;
     if(xerror) warning_printf("XLEN=%d does not divide nxc=%d\n", XLEN,nxc);
     if(yerror) warning_printf("YLEN=%d does not divide nyc=%d\n", YLEN,nyc);
     if(zerror) warning_printf("ZLEN=%d does not divide nzc=%d\n", ZLEN,nzc);

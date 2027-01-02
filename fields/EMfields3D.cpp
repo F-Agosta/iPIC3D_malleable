@@ -342,10 +342,10 @@ EMfields3D::EMfields3D(Collective * col, Grid * grid, VirtualTopology3D *vct) :
 
 		  //3D subarray - reverse X, Z
 		  subsize[0] = nzc-2; subsize[1] = nyc-2; subsize[2] = nxc-2;
-		  size[0] = (nzc-2)*vct->getZLEN();size[1] = (nyc-2)*vct->getYLEN();size[2] = (nxc-2)*vct->getXLEN();
-		  start[0]= vct->getCoordinates(2)*subsize[0];
-		  start[1]= vct->getCoordinates(1)*subsize[1];
-		  start[2]= vct->getCoordinates(0)*subsize[2];
+		  size[0] = col->getNzc(); size[1] = col->getNyc(); size[2] = col->getNxc();
+		  start[0] = col->getZBoundary(vct->getCoordinates(2));
+		  start[1] = col->getYBoundary(vct->getCoordinates(1));
+		  start[2] = col->getXBoundary(vct->getCoordinates(0));
 
 		  MPI_Type_contiguous(3,MPI_FLOAT, &xyzcomp);
 		  MPI_Type_commit(&xyzcomp);
