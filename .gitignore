@@ -9,3 +9,8 @@ Debug*
 **/*.log
 data/*
 restart-repartition-test/runs/*
+
+# Local measurement data and quick scripts (not committed)
+runs/
+scratchpad/
+.DS_Store

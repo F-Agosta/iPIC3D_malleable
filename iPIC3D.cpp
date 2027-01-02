@@ -44,6 +44,7 @@ int main(int argc, char **argv) {
     timeTasks.resetCycle();
     KCode.CalculateField(i);
     KCode.ParticlesMover();
+    KCode.WriteLoadMap(i);
     KCode.CalculateB();
     KCode.CalculateMoments();
     KCode.WriteOutput(i);

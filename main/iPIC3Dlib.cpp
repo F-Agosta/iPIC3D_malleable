@@ -34,6 +34,7 @@
 #include "Particles3D.h"
 #include "Timing.h"
 #include "ParallelIO.h"
+#include "LoadMapDumper.h"
 //
 #ifndef NO_HDF5
 #include "WriteOutputParallel.h"
@@ -455,6 +456,12 @@ bool c_Solver::ParticlesMover()
   }
 
   return (false);
+}
+
+/*! Per-cell particle counts as parallel VTK (opt-in; see LoadMapDumper.h).
+ * Called once per cycle, right after the particle migration. */
+void c_Solver::WriteLoadMap(int cycle) {
+  write_load_map(cycle, col, vct, grid, part, ns);
 }
 
 void c_Solver::WriteOutput(int cycle) {
